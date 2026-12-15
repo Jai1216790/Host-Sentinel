@@ -66,7 +66,7 @@ Host-Sentinel/
 
 ### 3. What Does It Look Like in Action?
 
-> Live Video Demo: [Watch the full system walkthrough and live UEBA, FIM & containment demo on LinkedIn](https://www.linkedin.com/posts/your-post-url-here)
+> Live Video Demo: [Watch the full system walkthrough and live UEBA, FIM & containment demo on LinkedIn](https://lnkd.in/p/dTmEMwMv)
 
 What you will see in the demo:
 - Starting the FastAPI server and opening the Host Sentinel dashboard on Ubuntu WSL in its normal baseline (`8.0` UEBA risk score and intact SHA-256 file hashes).
