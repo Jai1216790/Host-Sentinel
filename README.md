@@ -64,7 +64,7 @@ HoneyPot/
 
 ### 3. What Does It Look Like in Action?
 
-> Live Video Demo: [Watch the full system walkthrough and live deception, AI triage & iptables containment demo on LinkedIn](YOUR_LINKEDIN_POST_URL_HERE)
+> Live Video Demo: [Watch the full system walkthrough and live deception, AI triage & iptables containment demo on LinkedIn](https://lnkd.in/p/dgV3rpxd)
 
 What you will see in the demo:
 - Launching the FastAPI dashboard and Paramiko decoy SSH server on Ubuntu WSL and switching between **Defender Mode** and **Attacker Mode**.
