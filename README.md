@@ -1,9 +1,9 @@
-# HoneyPot
+# Host Sentinel
 
 ### 1. What Is This?
-HoneyPot is an interactive SSH and web deception and threat triage engine built in Python on Ubuntu WSL.
+Host Sentinel is a Linux host-based intrusion detection and behavioral anomaly monitoring system built in Python on Ubuntu WSL.
 
-Rather than blocking attackers immediately at the perimeter, HoneyPot lures them into a controlled decoy environment—a Paramiko SSH listener backed by a fake JSON filesystem and decoy web routes. It logs every brute-force attempt, web probe, and shell command, maps activity to MITRE ATT&CK Tactics and Technique IDs, generates plain-English AI threat briefs via the Groq API, and outputs ready-to-run Linux `iptables` drop rules inside one live web dashboard.
+As attackers move past network perimeters, they often decode hidden payloads, spawn unusual child processes, check privileges, and tamper with sensitive files like `~/.ssh/authorized_keys`. Host Sentinel protects the system by monitoring live process trees, watching critical files for unauthorized edits, scoring behavioral anomalies statistically, and providing an embedded Bash shell alongside an AI triage assistant inside one live web dashboard.
 
 ---
 
@@ -11,51 +11,53 @@ Rather than blocking attackers immediately at the perimeter, HoneyPot lures them
 
 System Overview
 
-HoneyPot splits its work into three main parts:
+Host Sentinel splits its work into three main parts:
 
-1. Decoy SSH, Shell Engine & Telemetry Store (`app/`)
-  - Decoy SSH Server (`ssh_server.py`): Paramiko-backed SSH listener that captures brute-force logins and interactive shell commands safely without exposing the real host OS.
-  - Interactive Shell Engine (`shell_engine.py`): Runs a fake JSON filesystem (`whoami`, `ls`, `cat .env`, `wget`) to serve bait files and safely log payload download attempts.
-  - Telemetry Store (`database.py`): Saves SSH sessions, brute-force attempts, web probes, and risk scores in SQLite (WAL mode) so the dashboard and AI engine always have live context.
+1. Host Telemetry & File Integrity Engine (`engine/`)
+   - File Integrity Monitor (`fim_watcher.py`): Watches critical Linux and user files (`/etc/passwd`, `/etc/sudoers`, `~/.ssh/authorized_keys`, `~/.bashrc`, `~/.profile`) in real time using `watchdog` and SHA-256 (`hashlib`), immediately flagging unauthorized edits, permission changes, or atomic file replacements.
+   - Process Ancestry Tracker (`proc_monitor.py`): Reads live `/proc` process trees via `psutil` to map parent-child execution chains (`PID` and `PPID`) so you can trace which parent process spawned a suspicious command.
+   - Telemetry Store (`telemetry_store.py`): Saves host events, process snapshots, risk scores, and clean SHA-256 baselines in SQLite so the dashboard and AI assistant always have live context.
 
-2. AI Triage & MITRE ATT&CK Mapping (`app/ai_engine.py`)
-  - MITRE ATT&CK Rule Engine: Tags captured commands and web requests with standardized Technique IDs (`T1110`, `T1082`, `T1105`) across four Kill Chain tactics: Initial Access, Credential Access, Discovery, and Execution / C2.
-  - AI Threat Triage (Groq API): Reads raw session logs, computes a dynamic risk score (`0–100`), writes a plain-English analyst brief, and generates copyable Linux `iptables` drop rules.
+2. Behavioral Analytics & UEBA Scoring (`ml/`)
+   - Feature Extractor (`feature_extractor.py`): Pulls behavioral signals from live host activity, including command Shannon entropy (to spot encoded or obfuscated payloads), privilege escalation bursts (`sudo`/`su`), and process spawn rates.
+   - UEBA Scorer (`ueba_engine.py`): Computes a real-time risk score using statistical Median and Median Absolute Deviation (MAD) baselines alongside risk attribution bars showing exactly which behavior triggered the spike.
 
-3. Live Dual-Mode Dashboard & Web Decoys (`app/main.py` & `static/index.html`)
-  - Backend & Decoy Web Routes (`main.py`): FastAPI server providing telemetry APIs, WebSocket updates, and decoy web endpoints (e.g., `/wp-admin`, `/.env`, `/admin/login`).
-  - Dual-Mode Web Dashboard (`index.html`): Built with HTML5, CSS3, and JavaScript, split into two modes:
-    - **Defender Mode:**
-      1. *Overview & Brute-Force:* Live KPIs, timeline, MITRE Kill Chain, and bar charts for attack types and top usernames.
-      2. *Sessions & AI Triage:* Captured command logs, AI threat briefs, and copyable `iptables` rules.
-      3. *Web Probes:* Logs scans and probes hitting decoy web routes.
-    - **Attacker Mode:**
-      1. *Interactive SSH Shell:* Safe browser-based shell running on the fake JSON filesystem.
-      2. *One-Click Simulators:* Launchers for Brute-Force Bursts and Web Probe Scans.
+3. Live Dashboard, Embedded Shell & AI Triage (`ui/`)
+   - Backend & WebSocket Shell (`server.py`): FastAPI server providing telemetry APIs, an interactive browser Bash terminal over WebSockets and Python `pty`, and a Groq API triage assistant grounded in a security-analyst system prompt and live host telemetry.
+   - Web Dashboard (`index.html`): Built with HTML5, CSS3, JavaScript, and Chart.js to display:
+     - Live UEBA Risk Score gauge (`8.0` normal baseline vs. elevated anomaly spikes).
+     - Behavioral Anomaly Timeline plotting risk score against process spawn rate.
+     - Process Ancestry Tree (`PID` / `PPID` chains) and File Integrity Monitor (`Intact` vs. `Modified`).
+     - Embedded Bash shell for immediate incident containment and Host Sentinel AI chat.
+   - Safe Attack Simulator (`simulate_attacks.py`): Emulates Base64 payload decoding, rapid `sudo`/`su` privilege checks, and unauthorized SSH key injection (`~/.ssh/authorized_keys`) to test detection and containment safely.
 
 Tech Stack
 
 | Part | Tools Used |
 | :--- | :--- |
-| Backend & Live API | Python 3, FastAPI, Uvicorn, WebSockets, Pydantic |
-| Decoy SSH & Shell | Paramiko, Fake JSON Filesystem |
-| Database | SQLite (WAL mode) |
-| Web Dashboard | HTML5, CSS3, Vanilla JavaScript |
-| AI Triage & Mapping | Groq API, `python-dotenv`, MITRE ATT&CK Rules |
-| Containment & Lab | Linux / Ubuntu (WSL 2), `iptables` |
+| Host & File Telemetry | Python 3, `psutil`, `watchdog`, `hashlib` (SHA-256) |
+| Behavioral Scoring (UEBA) | Python 3 (Median & MAD Scorer, Shannon Entropy) |
+| Backend & Live Terminal | Python 3, FastAPI, Uvicorn, WebSockets, Python `pty` |
+| Database | SQLite |
+| Web Dashboard | HTML5, CSS3, JavaScript, Chart.js |
+| AI Triage Assistant | Groq API (System-Prompt & Telemetry Grounded) |
+| Target Environment | Linux / Ubuntu (WSL 2) |
 
 Project Files
 
 ```text
-HoneyPot/
-├── app/
-│   ├── ai_engine.py          # Groq API integration & MITRE ATT&CK triage logic
-│   ├── database.py           # SQLite database schema & queries
-│   ├── main.py               # FastAPI backend, decoy web routes & WebSocket API
-│   ├── shell_engine.py       # Fake JSON filesystem & interactive shell handler
-│   └── ssh_server.py         # Paramiko decoy SSH server
-├── static/
-│   └── index.html            # Dual-mode dashboard (Defender & Attacker UI)
+Host-Sentinel/
+├── engine/
+│   ├── fim_watcher.py        # SHA-256 File Integrity Monitor & watchdog observer
+│   ├── proc_monitor.py       # Live PID/PPID process ancestry collector (psutil)
+│   └── telemetry_store.py    # SQLite persistence layer for events & FIM baselines
+├── ml/
+│   ├── feature_extractor.py  # Behavioral signal & Shannon entropy extraction
+│   └── ueba_engine.py        # Median & MAD UEBA anomaly scorer & attribution logic
+├── ui/
+│   ├── index.html            # Live dashboard UI (Chart.js, FIM, Ancestry, AI Chat)
+│   ├── server.py             # FastAPI endpoints, WebSocket PTY shell & Groq AI triage
+│   └── simulate_attacks.py   # Controlled attack simulation script
 ├── requirements.txt          # Required Python libraries
 └── README.md                 # Project overview and setup guide
 ```
@@ -64,14 +66,14 @@ HoneyPot/
 
 ### 3. What Does It Look Like in Action?
 
-> Live Video Demo: [Watch the full system walkthrough and live deception, AI triage & iptables containment demo on LinkedIn](https://lnkd.in/p/dgV3rpxd)
+> Live Video Demo: [Watch the full system walkthrough and live UEBA, FIM & containment demo on LinkedIn](https://lnkd.in/p/dTmEMwMv)
 
 What you will see in the demo:
-- Launching the FastAPI dashboard and Paramiko decoy SSH server on Ubuntu WSL and switching between **Defender Mode** and **Attacker Mode**.
-- Running a **Brute-Force Burst** and watching live KPIs, the timeline, and top username charts update in real time.
-- Triggering a **Web Probe Scan** against decoy endpoints (e.g., `/wp-admin`, `/.env`, `/admin/login`) and inspecting logged risk scores.
-- Interacting with the safe SSH shell on the fake JSON filesystem, tagging actions across the MITRE ATT&CK Kill Chain, and generating an AI threat brief.
-- Copying the generated `iptables` drop rule into Ubuntu WSL and verifying the live block with `sudo iptables -L INPUT -n -v --line-numbers`.
+- Starting the FastAPI server and opening the Host Sentinel dashboard on Ubuntu WSL in its normal baseline (`8.0` UEBA risk score and intact SHA-256 file hashes).
+- Testing the Groq-powered Host Sentinel AI assistant to show its security-analyst system prompt guardrails and live telemetry awareness.
+- Running the safe attack simulation (`simulate_attacks.py`) to decode a Base64 payload, trigger privilege checks, and inject a test key into `~/.ssh/authorized_keys`.
+- Seeing the UEBA risk score climb, the anomaly timeline spike, `PID`/`PPID` child chains appear in the Process Ancestry Tree, and `authorized_keys` flip to `Modified` in FIM.
+- Asking Host Sentinel AI for triage steps and running live containment commands (`sed`, `chmod`, `grep`, `pgrep`, `pkill`) in the embedded Bash shell before resetting the baseline back to `8.0`.
 
 ---
 
@@ -80,43 +82,38 @@ What you will see in the demo:
 What You Need First
 - A Linux machine or Windows with Ubuntu WSL (WSL 2 recommended)
 - Python 3.10+ and `pip`
+- A Groq API key (`GROQ_API_KEY`) for the Host Sentinel AI triage assistant
 
 Step 1: Download the Project
 ```bash
-git clone [https://github.com/Jai1216790/Honeypot.git](https://github.com/Jai1216790/Honeypot.git)
-cd Honeypot
+git clone [https://github.com/Jai1216790/Host-Sentinel.git](https://github.com/Jai1216790/Host-Sentinel.git)
+cd Host-Sentinel
 ```
 
 Step 2: Install Python Libraries
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Step 3: Start the FastAPI Dashboard & Web Decoy (Terminal 1)
+Step 3: Set Your Groq API Key
 ```bash
-source .venv/bin/activate
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+export GROQ_API_KEY="your_groq_api_key_here"
+```
+
+Step 4: Start the Host Sentinel Server and Dashboard
+```bash
+uvicorn ui.server:app --host 127.0.0.1 --port 8000
 ```
 Once it starts, open your browser and go to:
 ```text
 [http://127.0.0.1:8000](http://127.0.0.1:8000)
 ```
 
-Step 4: Start the Decoy SSH Server (Terminal 2)
-```bash
-source .venv/bin/activate
-python3 app/ssh_server.py
-```
+Step 5: Test It with a Simulated Attack
 
-Step 5: Verify Live Firewall Rules (Terminal 3)
-Paste any `iptables` rule copied from the dashboard, then verify the live drop rule:
-```bash
-sudo iptables -L INPUT -n -v --line-numbers
-```
+Click **Run Safe Attack Demo** directly on the dashboard (or run `python3 ui/simulate_attacks.py` in a second terminal). Within seconds, the dashboard will elevate the risk score, highlight the spawned process chain, and flag `~/.ssh/authorized_keys` as `Modified`.
 
 ---
 
 ### Disclaimer
-This project was built for learning and defensive security practice. Only run the honeypot and attacker simulators on systems and isolated lab environments you own or have permission to test.
+This project was built for learning and defensive security practice. Only run the attack simulation script on systems and lab environments you own or have permission to test.
